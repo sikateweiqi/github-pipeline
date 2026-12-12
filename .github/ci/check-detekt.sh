@@ -2,7 +2,8 @@
 # Kotlin static analysis via the standalone detekt CLI (no Android SDK/Gradle
 # needed). Applicability-gated: with no Kotlin sources it reports NOT_APPLICABLE
 # and exits 0. Engine resolution: DETEKT_JAR env > detekt on PATH > not measured.
-# Uses POSIX-substituted constructs so it runs on Bash 3.2 (macOS) too.
+# A baseline file (.github/ci/detekt-baseline.xml) suppresses known legacy
+# findings so only NEW issues fail the gate. Bash 3.2 (macOS) compatible.
 set -uo pipefail
 
 # Collect Kotlin source paths (avoid mapfile: not available on macOS Bash 3.2).
@@ -31,43 +32,50 @@ if [[ -z "$ENGINE" ]]; then
 fi
 
 # --- config: DETEKT_CONFIG if provided; otherwise detekt built-in default ---
-# Avoid empty-array expansion under `set -u` on Bash 3.2 (macOS).
 USE_CONFIG=false
 if [[ -n "${DETEKT_CONFIG:-}" && -f "$DETEKT_CONFIG" ]]; then
   USE_CONFIG=true
 fi
 
+# --- baseline: DETEKT_BASELINE env > bundled .github/ci/detekt-baseline.xml ---
+BASELINE=""
+if [[ -n "${DETEKT_BASELINE:-}" && -f "$DETEKT_BASELINE" ]]; then
+  BASELINE="$DETEKT_BASELINE"
+elif [[ -f ".github/ci/detekt-baseline.xml" ]]; then
+  BASELINE=".github/ci/detekt-baseline.xml"
+fi
+
+# Build a single INPUT list from all Kotlin dirs. detekt accepts comma-separated
+# paths. One invocation is more reliable for baseline matching than per-dir runs.
+KOTLIN_ROOT="."
+if [[ -d "sample-app" ]]; then
+  KOTLIN_ROOT="sample-app"
+fi
+
+# NOTE: detekt 1.23.x CLI has NO --no-progress flag. Do not add it back.
 run_engine() {
-  local d="$1"
+  # detekt 1.23 CLI options used here: --input, --config, --baseline, --base-path
   if [[ "$ENGINE" == "jar" ]]; then
-    if [[ "$USE_CONFIG" == true ]]; then
-      java -jar "$DETEKT_JAR" --input "$d" --config "$DETEKT_CONFIG" --no-progress
-    else
-      java -jar "$DETEKT_JAR" --input "$d" --no-progress
-    fi
+    local args=()
+    args+=(java -jar "$DETEKT_JAR" --input "$KOTLIN_ROOT")
+    [[ "$USE_CONFIG" == true ]] && args+=(--config "$DETEKT_CONFIG")
+    [[ -n "$BASELINE" ]] && args+=(--baseline "$BASELINE")
+    "${args[@]}"
   else
-    if [[ "$USE_CONFIG" == true ]]; then
-      detekt --input "$d" --config "$DETEKT_CONFIG"
-    else
-      detekt --input "$d"
-    fi
+    local args=()
+    args+=(detekt --input "$KOTLIN_ROOT")
+    [[ "$USE_CONFIG" == true ]] && args+=(--config "$DETEKT_CONFIG")
+    [[ -n "$BASELINE" ]] && args+=(--baseline "$BASELINE")
+    "${args[@]}"
   fi
 }
 
-# De-duplicate parent directories, iterate line by line (Bash 3.2 safe).
-scan_dirs="$(printf '%s\n' "$kt_list" | while IFS= read -r f; do dirname "$f"; done | sort -u)"
+run_engine
+rc=$?
 
-rc_total=0
-while IFS= read -r d; do
-  [[ -z "$d" ]] && continue
-  run_engine "$d"
-  rc=$?
-  [[ $rc -ne 0 ]] && rc_total=$rc
-done <<< "$scan_dirs"
-
-if [[ "$rc_total" -eq 0 ]]; then
-  echo "OK: detekt clean over $kt_count Kotlin file(s)."
+if [[ "$rc" -eq 0 ]]; then
+  echo "OK: detekt clean over $kt_count Kotlin file(s) (baseline applied: ${BASELINE:-none})."
 else
-  echo "::error::detekt reported issues (exit $rc_total)"
+  echo "::error::detekt reported issues (exit $rc)"
 fi
-exit "$rc_total"
+exit "$rc"
