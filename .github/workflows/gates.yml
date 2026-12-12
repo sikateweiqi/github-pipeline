@@ -21,3 +21,57 @@ jobs:
 
       - name: Full-repo scan for Chinese characters (.json exempt)
         run: bash .github/ci/check-no-chinese.sh
+
+  secrets:
+    # Required check name: secrets. Scans for hardcoded credentials.
+    name: secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for hardcoded secrets (gitleaks)
+        run: bash .github/ci/check-secrets.sh
+
+  detekt:
+    # Required check name: detekt. Kotlin static analysis, applicability-gated.
+    name: detekt
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download detekt CLI
+        env:
+          DETEKT_URL: https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
+        run: curl -sSfL "$DETEKT_URL" -o /tmp/detekt-cli.jar
+
+      - name: Kotlin static analysis (detekt)
+        env:
+          DETEKT_JAR: /tmp/detekt-cli.jar
+        run: bash .github/ci/check-detekt.sh
+
+  dependency-review:
+    # Required check name: dependency-review. PR-only, applicability-gated.
+    name: dependency-review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Detect dependency manifests
+        id: probe
+        run: bash .github/ci/check-deps.sh
+
+      - name: Dependency review
+        if: steps.probe.outputs.applicable == 'true'
+        uses: actions/dependency-review-action@v4
