@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:DefaultDataSource.kt$DefaultDataSource$1000</ID>
+    <ID>MagicNumber:DefaultDataSource.kt$DefaultDataSource$2000</ID>
+    <ID>MagicNumber:DefaultDataSource.kt$DefaultDataSource$3000</ID>
+    <ID>MagicNumber:LiveDataViewModel.kt$LiveDataViewModel$500</ID>
+    <ID>NewLineAtEndOfFile:LiveDataViewModelTest.kt$com.android.example.livedatabuilder.LiveDataViewModelTest.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>
