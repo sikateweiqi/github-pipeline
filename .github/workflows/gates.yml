@@ -1,0 +1,20 @@
+name: Gates
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  no-chinese:
+    # This is the required check name to select in branch protection.
+    name: no-chinese
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Full-repo scan for Chinese characters (.json exempt)
+        run: bash .github/ci/check-no-chinese.sh
